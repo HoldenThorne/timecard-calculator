@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timecard Calculator</title>
+<style>
+:root{--bg:#e9edf0;--card:#fff;--ink:#18222c;--muted:#667380;--line:#d8dee4;--pri:#1f4e79;--pri-ink:#fff;--stamp:#fff1c7;--stamp-ink:#5c4300;--bad:#c0392b;--wk:#eef3f8;--end:#f6f8fa}
+@media (prefers-color-scheme:dark){:root{--bg:#12171c;--card:#1b222a;--ink:#e6ebf0;--muted:#8d9aa7;--line:#2c3640;--pri:#6aa6dc;--pri-ink:#0c1319;--stamp:#3a2f10;--stamp-ink:#ffd978;--bad:#ff7b6b;--wk:#222c36;--end:#1f2830}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Helvetica Neue",sans-serif;padding:28px 20px 60px}
+main{max-width:980px;margin:0 auto}
+h1{font:600 34px/1.1 ui-serif,"New York",Georgia,serif;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:18px}
+.controls{display:flex;flex-wrap:wrap;gap:18px 24px;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:13px}
+input,select,button{font:inherit;color:inherit}
+input[type=date],input[type=number]{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);min-width:150px;height:38px}
+.rate{position:relative}.rate span{position:absolute;left:10px;bottom:8px;color:var(--muted);font-weight:400}
+.rate input{padding-left:22px;min-width:120px;width:120px}
+button{cursor:pointer;border-radius:6px;padding:9px 14px;border:1px solid var(--line);background:var(--card);font-weight:600}
+button.pri{background:var(--pri);color:var(--pri-ink);border-color:var(--pri)}
+button:hover{filter:brightness(.95)}
+:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.exports{display:flex;flex-wrap:wrap;gap:12px}
+.msg{color:var(--bad);font-weight:600;margin:12px 0 0}
+.msg:empty{display:none}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th{text-align:left;font-size:12.5px;color:var(--muted);font-weight:600;padding:0 8px 8px;border-bottom:2px solid var(--ink)}
+th small{display:block;font-weight:400}
+td{padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.we td.dt{color:var(--muted)}
+td.dt{white-space:nowrap;width:120px}
+.tm{display:flex;gap:4px}
+.tm input{width:68px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-variant-numeric:tabular-nums;text-align:right}
+.tm select{padding:7px 4px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.tm input.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card))}
+td.hrs{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;width:90px}
+td.hrs.warn{color:var(--muted);font-weight:400;font-size:12px}
+tr.wk td{background:var(--wk);font-weight:600;border-bottom:2px solid var(--line)}
+tr.wk td.hrs{color:var(--pri)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px;margin-top:2px}
+.stat{padding:16px 18px;border-radius:8px;background:var(--end)}
+.stat .k{font-size:13px;color:var(--muted);font-weight:600}
+.stat .v{font:600 30px/1.2 ui-serif,"New York",Georgia,serif;font-variant-numeric:tabular-nums;margin-top:4px}
+.stat.main{background:var(--stamp);color:var(--stamp-ink)}.stat.main .k{color:inherit;opacity:.8}
+.stat.main .v{font-size:44px}
+.stat .hint{font-size:12.5px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.jobs{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
+.jobs label{flex-direction:row;align-items:center;gap:8px;font-weight:500;font-size:14px}
+.jobs input[type=number]{width:76px;min-width:0;height:34px;padding:6px 8px;text-align:right;font-variant-numeric:tabular-nums}
+.jobs .jn{color:var(--muted);font-size:12.5px}
+.note{color:var(--muted);font-size:13px;margin:12px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Timecard Calculator</h1>
+  <p class="sub">Type your times, pick AM or PM, and get decimal hours and pay for the period.</p>
+
+  <section class="card">
+    <div class="controls">
+      <label>Pay period start<input type="date" id="start"></label>
+      <label>Pay period end<input type="date" id="end"></label>
+      <label class="rate">Hourly rate<span>$</span><input type="number" id="rate" min="0" step="0.01" placeholder="0.00"></label>
+    </div>
+    <p class="msg" id="msg"></p>
+    <div class="actions">
+      <button id="clear" type="button">Clear entries</button>
+      <div class="exports">
+        <button id="export" type="button" class="pri">Export to spreadsheet</button>
+        <button id="exportPdf" type="button" class="pri">Export to PDF</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>Day</th>
+          <th>Clock in<small>start of day</small></th>
+          <th>Clock out<small>start of break</small></th>
+          <th>Clock in<small>end of break</small></th>
+          <th>Clock out<small>end of day</small></th>
+          <th style="text-align:right">Hours</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note">Times like <b>8</b>, <b>830</b>, <b>8:30</b> or <b>8:30pm</b> all work. If you skip the break, fill only the first clock in and last clock out. A clock-out earlier than the clock-in is treated as after midnight. <b>Saturday and Sunday</b> are paid per job: enter how many deliveries and decor jobs you did, $100 each.</p>
+  </section>
+
+  <section class="card">
+    <div class="sum">
+      <div class="stat main"><div class="k">Total hours (decimal)</div><div class="v" id="tHours">0.00</div></div>
+      <div class="stat"><div class="k">Days worked</div><div class="v" id="tDays">0</div></div>
+      <div class="stat"><div class="k">Weekend jobs</div><div class="v" id="tJobs">0</div><div class="hint" id="tJobsNote">Delivery 0 · Decor 0 · $0.00</div></div>
+      <div class="stat"><div class="k">Total pay (before taxes)</div><div class="v" id="tPay">$0.00</div></div>
+      <div class="stat"><div class="k">Total pay after taxes (7.65%)</div><div class="v" id="tNet">$0.00</div><div class="hint" id="tTax">Taxes: $0.00</div></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const DEF = ['AM','PM','PM','PM'];
+  const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+  const TAX = 0.0765, JOB_PAY = 100;
+  const jn = x => { const n = Math.floor(+x); return n > 0 ? n : ''; };
+  // Work in whole cents so gross - taxes = net always adds up exactly
+  const split = gross => { const g = Math.round(gross*100), t = Math.round(g*TAX); return {gross:g/100, tax:t/100, net:(g-t)/100}; };
+  let state = {start:'',end:'',rate:'',days:{}};
+
+  try { const s = JSON.parse(localStorage.getItem('timecard_v1')); if (s) state = Object.assign(state, s); } catch(e){}
+  const save = () => { try { localStorage.setItem('timecard_v1', JSON.stringify(state)); } catch(e){} };
+
+  const key = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const parseKey = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); };
+  const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
+
+  if (!state.start) {
+    const t = new Date(); t.setDate(t.getDate() - ((t.getDay()+6)%7));
+    state.start = key(t); state.end = key(addDays(t,13));
+  }
+  $('start').value = state.start; $('end').value = state.end; $('rate').value = state.rate;
+
+  function parseTime(s){
+    const m = s.trim().match(/^(\d{1,2})(?::?(\d{2}))?\s*([ap])?m?$/i);
+    if (!m) return null;
+    const h = +m[1], mi = m[2] ? +m[2] : 0;
+    if (h < 1 || h > 12 || mi > 59) return null;
+    return {h, mi, ap: m[3] ? m[3].toUpperCase()+'M' : null};
+  }
+  const toMin = (p,ap) => ((p.h % 12) + (ap === 'PM' ? 12 : 0))*60 + p.mi;
+
+  function build(){
+    const msg = $('msg'), body = $('rows');
+    body.innerHTML = ''; msg.textContent = '';
+    if (!state.start || !state.end) { msg.textContent = 'Choose a start and end date.'; totals(); return; }
+    const s = parseKey(state.start), e = parseKey(state.end);
+    const n = Math.round((e - s)/86400000) + 1;
+    if (n < 1) { msg.textContent = 'The end date must be on or after the start date.'; totals(); return; }
+    if (n > 62) { msg.textContent = 'Pay periods longer than 62 days are not supported.'; totals(); return; }
+    let html = '';
+    for (let i = 0; i < n; i++) {
+      const d = addDays(s,i), k = key(d), day = state.days[k] || {t:['','','',''], p:DEF.slice()};
+      const dow = d.getDay(), we = dow===0||dow===6, jv = day.j || ['',''];
+      html += `<tr data-d="${k}" class="${we?'we':''}"><td class="dt"><b>${d.toLocaleDateString('en-US',{weekday:'short'})}</b> ${d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}</td>`;
+      if (we) {
+        html += `<td colspan="4"><div class="jobs">`+
+                `<label>Delivery<input type="number" class="jd" min="0" step="1" inputmode="numeric" placeholder="0" value="${jn(jv[0])}" aria-label="Deliveries for ${k}"></label>`+
+                `<label>Decor<input type="number" class="jc" min="0" step="1" inputmode="numeric" placeholder="0" value="${jn(jv[1])}" aria-label="Decor jobs for ${k}"></label>`+
+                `<span class="jn">$${JOB_PAY} per job</span></div></td>`;
+      } else for (let j = 0; j < 4; j++) {
+        html += `<td><div class="tm"><input type="text" inputmode="numeric" maxlength="8" placeholder="${['8:00','12:00','12:30','5:00'][j]}" value="${day.t[j]}" aria-label="${['Clock in','Break start','Break end','Clock out'][j]} for ${k}">`+
+                `<select>${['AM','PM'].map(a=>`<option${day.p[j]===a?' selected':''}>${a}</option>`).join('')}</select></div></td>`;
+      }
+      html += `<td class="hrs">—</td></tr>`;
+      if ((i+1) % 7 === 0 || i === n-1) html += `<tr class="wk"><td colspan="5">Week ${Math.ceil((i+1)/7)} total</td><td class="hrs">0.00</td></tr>`;
+    }
+    body.innerHTML = html;
+    body.querySelectorAll('tr[data-d]').forEach(calcRow);
+    totals();
+  }
+
+  function calcJobs(tr){
+    const a = jn(tr.querySelector('.jd').value) || 0, b = jn(tr.querySelector('.jc').value) || 0, k = tr.dataset.d;
+    const prev = state.days[k] || {t:['','','',''], p:DEF.slice()};
+    state.days[k] = Object.assign({}, prev, {j:[tr.querySelector('.jd').value, tr.querySelector('.jc').value]});
+    tr.dataset.m = ''; tr.dataset.jd = a; tr.dataset.jc = b;
+    tr.querySelector('.hrs').textContent = a+b ? (a+b)+(a+b > 1 ? ' jobs' : ' job') : '—';
+  }
+
+  function calcRow(tr){
+    if (tr.classList.contains('we')) return calcJobs(tr);
+    const ins = tr.querySelectorAll('input'), sels = tr.querySelectorAll('select'), cell = tr.querySelector('.hrs');
+    const t = [], k = tr.dataset.d;
+    let filled = 0;
+    ins.forEach((inp,i) => {
+      const v = inp.value.trim();
+      if (!v) { t.push(null); return; }
+      filled++;
+      const p = parseTime(v);
+      t.push(p ? toMin(p, p.ap || sels[i].value) : null);
+    });
+    state.days[k] = {t:[...ins].map(i=>i.value), p:[...sels].map(s=>s.value)};
+    let mins = null;
+    if (t.every(x => x !== null)) {
+      let [a,b,c,d] = t;
+      if (b < a) b += 1440; if (c < b) c += 1440; if (d < c) d += 1440;
+      mins = (b-a) + (d-c);
+    } else if (t[0] !== null && t[3] !== null && t[1] === null && t[2] === null && !ins[1].value.trim() && !ins[2].value.trim()) {
+      let [a,,,d] = t; if (d < a) d += 1440; mins = d - a;
+    }
+    tr.dataset.m = mins === null ? '' : mins;
+    cell.classList.toggle('warn', mins === null && filled > 0);
+    cell.textContent = mins !== null ? (mins/60).toFixed(2) : (filled ? 'incomplete' : '—');
+  }
+
+  function totals(){
+    let total = 0, days = 0, wk = 0, jd = 0, jc = 0;
+    document.querySelectorAll('#rows tr').forEach(tr => {
+      if (tr.classList.contains('wk')) { tr.querySelector('.hrs').textContent = (wk/60).toFixed(2); wk = 0; return; }
+      if (tr.classList.contains('we')) { const a = +tr.dataset.jd || 0, b = +tr.dataset.jc || 0; jd += a; jc += b; if (a+b > 0) days++; return; }
+      const m = tr.dataset.m;
+      if (m !== '' && m !== undefined) { total += +m; wk += +m; if (+m > 0) days++; }
+    });
+    const rate = parseFloat($('rate').value) || 0;
+    $('tHours').textContent = (total/60).toFixed(2);
+    $('tDays').textContent = days;
+    const jobs = jd + jc, jobPay = jobs*JOB_PAY;
+    const p = split(total/60*rate + jobPay);
+    $('tJobs').textContent = jobs;
+    $('tJobsNote').textContent = 'Delivery '+jd+' · Decor '+jc+' · '+money.format(jobPay);
+    $('tPay').textContent = money.format(p.gross);
+    $('tNet').textContent = money.format(p.net);
+    $('tTax').textContent = 'Taxes: ' + money.format(p.tax);
+    save();
+    return {total, rate, days, jd, jc, jobPay};
+  }
+
+  const rows = $('rows');
+  rows.addEventListener('input', e => { if (e.target.matches('input')) { e.target.classList.remove('bad'); calcRow(e.target.closest('tr')); totals(); } });
+  rows.addEventListener('change', e => {
+    const tr = e.target.closest('tr'); if (!tr) return;
+    if (e.target.matches('input') && tr.classList.contains('we')) {
+      e.target.value = jn(e.target.value);
+    } else if (e.target.matches('input')) {
+      const inp = e.target, v = inp.value.trim();
+      const p = v ? parseTime(v) : null;
+      if (v && !p) inp.classList.add('bad');
+      else if (p) {
+        inp.value = p.h + ':' + String(p.mi).padStart(2,'0');
+        if (p.ap) inp.closest('.tm').querySelector('select').value = p.ap;
+      }
+    }
+    calcRow(tr); totals();
+  });
+
+  $('start').addEventListener('change', e => {
+    state.start = e.target.value;
+    if (state.start) { state.end = key(addDays(parseKey(state.start),13)); $('end').value = state.end; }
+    build();
+  });
+  $('end').addEventListener('change', e => { state.end = e.target.value; build(); });
+  $('rate').addEventListener('input', e => { state.rate = e.target.value; totals(); });
+
+  $('clear').addEventListener('click', () => {
+    if (!confirm('Clear all times and jobs in this pay period?')) return;
+    document.querySelectorAll('#rows tr[data-d]').forEach(tr => {
+      delete state.days[tr.dataset.d];
+    });
+    build();
+  });
+
+  // ---------- exports ----------
+  const mdy = k => { const d = parseKey(k); return String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'-'+d.getFullYear(); };
+  const longDate = k => parseKey(k).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  const baseName = () => `Timecard ${mdy(state.start)} to ${mdy(state.end)}`;
+
+  function download(blob, name){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function collect(){
+    const trs = document.querySelectorAll('#rows tr');
+    if (!trs.length) return null;
+    const t = totals(), items = []; let wk = 0;
+    trs.forEach(tr => {
+      if (tr.classList.contains('wk')) { items.push({week:true, label:'Week '+(++wk)+' total', hours:tr.querySelector('.hrs').textContent}); return; }
+      const d = parseKey(tr.dataset.d);
+      const base = {date:d.toLocaleDateString('en-US',{weekday:'short'})+' '+d.toLocaleDateString('en-US'), day:d.toLocaleDateString('en-US',{weekday:'long'}), shortDate:d.toLocaleDateString('en-US')};
+      if (tr.classList.contains('we')) { items.push(Object.assign(base, {times:['','','',''], hours:'', jobs:{d:+tr.dataset.jd||0, c:+tr.dataset.jc||0}})); return; }
+      const ins = tr.querySelectorAll('input'), sels = tr.querySelectorAll('select');
+      const times = [...ins].map((inp,i) => { const p = parseTime(inp.value); return p ? p.h+':'+String(p.mi).padStart(2,'0')+' '+(p.ap||sels[i].value) : ''; });
+      items.push(Object.assign(base, {times, hours: tr.dataset.m ? (+tr.dataset.m/60).toFixed(2) : ''}));
+    });
+    const hrs = t.total/60, hourlyPay = Math.round(hrs*t.rate*100)/100;
+    const p = split(hrs*t.rate + t.jobPay);
+    return {items, hours:hrs.toFixed(2), rate:t.rate, hourlyPay, jobs:t.jd+t.jc, jobPay:t.jobPay, pay:p.gross, tax:p.tax, net:p.net, period:longDate(state.start)+' to '+longDate(state.end)};
+  }
+
+  /*PDF-START*/
+  const esc = s => String(s).replace(/[\\()]/g,'\\$&').replace(/[^\x20-\x7e]/g,'?');
+  const tw = s => [...s].reduce((a,ch) => a + (ch === '.' || ch === ',' ? 278 : 556), 0);
+
+  function pdfPages(d){
+    const pages = []; let c = '', y = 0;
+    const T = (s,x,y,f,sz) => `BT /F${f} ${sz} Tf ${x} ${y} Td (${esc(s)}) Tj ET\n`;
+    const TR = (s,xr,y,f,sz) => T(s, (xr - tw(s)*sz/1000).toFixed(1), y, f, sz);
+    const head = () => {
+      c += T('Date',48,y,2,9)+T('Clock in',168,y,2,9)+T('Break start',248,y,2,9)+T('Break end',328,y,2,9)+T('Clock out',408,y,2,9)+TR('Hours',564,y,2,9);
+      c += `0 G 1 w 48 ${y-6} m 564 ${y-6} l S\n`; y -= 24;
+    };
+    const start = first => {
+      if (c) pages.push(c);
+      c = ''; y = 744;
+      if (first) { c += T('Timecard',48,y,2,22); y -= 22; c += T('Pay period: '+d.period,48,y,1,11); y -= 36; }
+      head();
+    };
+    start(true);
+    d.items.forEach(it => {
+      if (y < 80) start(false);
+      if (it.week) {
+        c += `0.93 0.95 0.98 rg 48 ${y-6} 516 20 re f 0 g\n` + T(it.label,52,y,2,10) + TR(it.hours,564,y,2,10);
+      } else {
+        const jc = it.jobs ? it.jobs.d + it.jobs.c : 0;
+        c += T(it.date,48,y,1,10);
+        if (it.jobs) { if (jc) c += T('Delivery: '+it.jobs.d+'     Decor: '+it.jobs.c,168,y,1,10); }
+        else it.times.forEach((t,i) => { if (t) c += T(t,168+i*80,y,1,10); });
+        c += TR(jc ? jc+(jc > 1 ? ' jobs' : ' job') : it.hours,564,y,1,10) + `0.85 G 0.5 w 48 ${y-6} m 564 ${y-6} l S\n`;
+      }
+      y -= 20;
+    });
+    if (y < 210) start(false);
+    y -= 10; c += `0 G 1 w 260 ${y+16} m 564 ${y+16} l S\n`;
+    [['Total hours (decimal)',d.hours,2,12],['Hourly rate',d.rateStr,1,12],['Hourly pay',d.hourlyStr,1,12],['Weekend jobs ('+d.jobs+' x $'+JOB_PAY+')',d.jobStr,1,12],['Total pay (before taxes)',d.payStr,2,12],['Taxes (7.65%)','-'+d.taxStr,1,12],['Total pay after taxes',d.netStr,2,14]].forEach(([k,v,f,sz]) => {
+      c += T(k,260,y,f,sz) + TR(v,564,y,f,sz); y -= 22;
+    });
+    pages.push(c);
+    return pages;
+  }
+
+  function buildPDF(pages){
+    const objs = [
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      `<< /Type /Pages /Kids [${pages.map((_,i) => (5+i*2)+' 0 R').join(' ')}] /Count ${pages.length} >>`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+    ];
+    pages.forEach((c,i) => {
+      objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6+i*2} 0 R >>`);
+      objs.push(`<< /Length ${c.length} >>\nstream\n${c}\nendstream`);
+    });
+    let out = '%PDF-1.4\n'; const off = [];
+    objs.forEach((o,i) => { off.push(out.length); out += `${i+1} 0 obj\n${o}\nendobj\n`; });
+    const xr = out.length;
+    out += `xref\n0 ${objs.length+1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10,'0')+' 00000 n \n').join('');
+    out += `trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+    const bytes = new Uint8Array(out.length);
+    for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+    return new Blob([bytes], {type:'application/pdf'});
+  }
+  /*PDF-END*/
+
+  $('export').addEventListener('click', () => {
+    const d = collect(); if (!d) return;
+    const q = v => '"' + String(v).replace(/"/g,'""') + '"';
+    const out = [['Date','Day','Clock In','Break Start','Break End','Clock Out','Hours (decimal)','Deliveries','Decor jobs','Job pay']];
+    d.items.filter(i => !i.week).forEach(i => { const j = i.jobs && (i.jobs.d + i.jobs.c) ? i.jobs : null; out.push([i.shortDate, i.day, ...i.times, i.hours, j ? j.d : '', j ? j.c : '', j ? ((j.d+j.c)*JOB_PAY).toFixed(2) : '']); });
+    out.push([],['Pay period', d.period],['Total hours','','','','','',d.hours],['Hourly rate','','','','','',d.rate.toFixed(2)],['Hourly pay','','','','','',d.hourlyPay.toFixed(2)],['Weekend jobs ('+d.jobs+' x $'+JOB_PAY+')','','','','','',d.jobPay.toFixed(2)],['Total pay (before taxes)','','','','','',d.pay.toFixed(2)],['Taxes (7.65%)','','','','','',d.tax.toFixed(2)],['Total pay after taxes','','','','','',d.net.toFixed(2)]);
+    download(new Blob(['\ufeff' + out.map(r => r.map(q).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}), baseName()+'.csv');
+  });
+
+  $('exportPdf').addEventListener('click', () => {
+    const d = collect(); if (!d) return;
+    d.rateStr = money.format(d.rate); d.hourlyStr = money.format(d.hourlyPay); d.jobStr = money.format(d.jobPay); d.payStr = money.format(d.pay); d.taxStr = money.format(d.tax); d.netStr = money.format(d.net);
+    download(buildPDF(pdfPages(d)), baseName()+'.pdf');
+  });
+
+  build();
+})();
+</script>
+</body>
+</html>
